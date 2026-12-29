@@ -354,6 +354,31 @@ body.modal-open{overflow:hidden}
 .qflip-back{transform:rotateY(180deg)}
 .qflip-stage .opt[disabled]{pointer-events:none}
 
+/* 沉浸式背题：只留退出 / 进度 / 卡片 / 上一题下一题 */
+.imm-wrap{
+  min-height:calc(100vh - 36px - env(safe-area-inset-bottom));
+  min-height:calc(100dvh - 36px - env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;padding:6px 0 10px
+}
+.imm-top{display:flex;align-items:center;justify-content:space-between;height:44px;flex:0 0 auto}
+.imm-exit{
+  display:inline-flex;align-items:center;gap:5px;height:34px;padding:0 12px;border-radius:99px;
+  border:1px solid var(--line);background:rgba(255,255,255,.78);font-size:13px;font-weight:700;color:#475569
+}
+.imm-exit:active{transform:scale(.97)}
+.imm-pos{font-size:13.5px;font-weight:700;color:#64748b;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+.imm-body{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;padding:10px 0}
+.imm-body #reciteList{width:100%}
+.imm-wrap .rcard-stage{margin-top:0}
+.imm-wrap .rc-face{min-height:300px}
+.imm-wrap .star{display:none}
+.imm-foot{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:8px 0 2px;flex:0 0 auto}
+.imm-foot .btn{min-height:52px;border-radius:99px;font-size:15.5px;background:rgba(255,255,255,.92)}
+.imm-foot .btn.primary{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+.imm-foot .btn[disabled]{background:rgba(255,255,255,.55)}
+.tb-right{display:flex;align-items:center;gap:6px}
+.imm-enter{height:36px;padding:0 12px;font-size:13px;font-weight:700;color:var(--primary);border-color:var(--primary-line);background:var(--primary-soft)}
+
 .res-pill{margin-left:auto;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px}
 .res-pill.ok{background:var(--ok-bg);color:#166534}
 .res-pill.bad{background:var(--bad-bg);color:#991b1b}
@@ -386,6 +411,8 @@ body.modal-open{overflow:hidden}
   .grid{grid-template-columns:1fr}
   .home-title h1{font-size:21px}
   .rc-nav .btn{min-width:0;padding:0 12px}
+  .seg-btn{padding:0 9px}
+  .imm-enter{padding:0 10px}
 }
 </style>
 </head>
@@ -517,7 +544,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
   var multiSel = new Set();
   var lastExam = null;
   var lastSummary = null;
-  var recite = { kw: '', f: 'all', view: 'card', pos: 0, flip: false };
+  var recite = { kw: '', f: 'all', view: 'card', pos: 0, flip: false, imm: false };
   var reviewFilter = 'wrong';
   var toastTimer = null;
 
@@ -1038,12 +1065,37 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
     return '<button class="chip ' + (recite.f === f ? 'on' : '') + '" data-act="recite-filter" data-f="' + f + '">' + label + '</button>';
   }
 
+  function reciteImmersiveHTML() {
+    return '' +
+      '<div class="imm-wrap">' +
+        '<div class="imm-top">' +
+          '<button class="imm-exit" data-act="recite-imm-exit" aria-label="退出沉浸背题">✕ 退出</button>' +
+          '<span class="imm-pos" id="immPos"></span>' +
+        '</div>' +
+        '<div class="imm-body"><div id="reciteList"></div></div>' +
+        '<div class="imm-foot" id="immFoot"></div>' +
+      '</div>';
+  }
+
+  function recitePoolLabel() {
+    var f = recite.f;
+    if (f === '1' || f === '2' || f === '3') return TYPES[Number(f)] + ' · ';
+    if (f === 'wrong') return '错题 · ';
+    if (f === 'fav') return '收藏 · ';
+    if (recite.kw.trim()) return '搜索 · ';
+    return '';
+  }
+
   function reciteHTML() {
+    if (recite.imm) return reciteImmersiveHTML();
     return '' +
       '<header class="topbar"><button class="icon-btn" data-act="home" aria-label="返回首页">' + SVG_BACK + '</button><h1>背题模式</h1>' +
-        '<div class="seg" role="tablist" aria-label="视图切换">' +
-          '<button class="seg-btn' + (recite.view === 'card' ? ' on' : '') + '" data-act="recite-view" data-v="card">卡片</button>' +
-          '<button class="seg-btn' + (recite.view === 'list' ? ' on' : '') + '" data-act="recite-view" data-v="list">列表</button>' +
+        '<div class="tb-right">' +
+          '<button class="pill-btn imm-enter" data-act="recite-imm" aria-label="沉浸背题">沉浸</button>' +
+          '<div class="seg" role="tablist" aria-label="视图切换">' +
+            '<button class="seg-btn' + (recite.view === 'card' ? ' on' : '') + '" data-act="recite-view" data-v="card">卡片</button>' +
+            '<button class="seg-btn' + (recite.view === 'list' ? ' on' : '') + '" data-act="recite-view" data-v="list">列表</button>' +
+          '</div>' +
         '</div></header>' +
       '<div class="search"><span class="s-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></span>' +
         '<input id="reciteSearch" type="search" autocomplete="off" placeholder="搜索题干、选项关键词" value="' + esc(recite.kw) + '"></div>' +
@@ -1156,7 +1208,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
     }
     var q = arr[recite.pos];
     var last = arr.length - 1;
-    list.innerHTML =
+    var stage =
       '<div class="rcard-stage" id="rcardStage">' +
         '<div class="rcard' + (recite.flip ? ' flip' : '') + '" id="rcard">' +
           '<section class="rc-face rc-front" aria-label="题目">' + reciteBodyHTML(q) +
@@ -1164,7 +1216,18 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
           '<section class="rc-face rc-back" aria-label="知识点解析">' + reciteBackHTML(q) +
             '<div class="rc-hint">← 左右滑动翻回题面 →</div></section>' +
         '</div>' +
-      '</div>' +
+      '</div>';
+    if (recite.imm) {
+      list.innerHTML = stage;
+      var posEl = document.getElementById('immPos');
+      if (posEl) posEl.textContent = recitePoolLabel() + (recite.pos + 1) + ' / ' + arr.length;
+      var foot = document.getElementById('immFoot');
+      if (foot) foot.innerHTML =
+        '<button class="btn" data-act="recite-prev"' + (recite.pos === 0 ? ' disabled' : '') + '>‹ 上一题</button>' +
+        '<button class="btn primary" data-act="recite-next"' + (recite.pos === last ? ' disabled' : '') + '>下一题 ›</button>';
+      return;
+    }
+    list.innerHTML = stage +
       '<div class="rc-nav">' +
         '<button class="btn" data-act="recite-prev"' + (recite.pos === 0 ? ' disabled' : '') + '>‹ 上一题</button>' +
         '<span class="rc-pos">' + (recite.pos + 1) + ' / ' + arr.length + '</span>' +
@@ -1329,9 +1392,11 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
       case 'continue': startSession('order'); break;
       case 'start': startSession(el.dataset.mode, el.dataset.type); break;
       case 'again': startSession(el.dataset.mode, el.dataset.type || ''); break;
-      case 'recite': recite = { kw: '', f: 'all', view: 'card', pos: 0, flip: false }; go({ name: 'recite' }); break;
+      case 'recite': recite = { kw: '', f: 'all', view: 'card', pos: 0, flip: false, imm: false }; go({ name: 'recite' }); break;
       case 'recite-filter': recite.f = el.dataset.f; recite.pos = 0; recite.flip = false; render(); break;
       case 'recite-view': recite.view = el.dataset.v; recite.flip = false; render(); break;
+      case 'recite-imm': recite.imm = true; recite.view = 'card'; recite.flip = false; render(); break;
+      case 'recite-imm-exit': recite.imm = false; recite.flip = false; render(); break;
       case 'recite-prev': moveRecite(-1); break;
       case 'recite-next': moveRecite(1); break;
       case 'fav': toggleFav(Number(el.dataset.id)); render(true); break;
@@ -1458,6 +1523,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
       }
       if (k === 'ArrowLeft') { e.preventDefault(); examMove(-1); return; }
     } else if (route.name === 'recite' && recite.view === 'card') {
+      if (recite.imm && k === 'Escape') { e.preventDefault(); recite.imm = false; recite.flip = false; render(); return; }
       if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); toggleReciteFlip(); return; }
       if (k === 'ArrowUp') { e.preventDefault(); moveRecite(-1); return; }
       if (k === 'ArrowDown') { e.preventDefault(); moveRecite(1); return; }
