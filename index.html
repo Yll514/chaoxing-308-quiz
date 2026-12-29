@@ -346,6 +346,14 @@ body.modal-open{overflow:hidden}
 .rc-nav .btn{width:auto;min-width:126px;min-height:48px;padding:0 20px;font-size:15.5px}
 .rc-pos{text-align:center;font-size:13.5px;font-weight:700;color:#475569;font-variant-numeric:tabular-nums;white-space:nowrap}
 
+/* 练习模式：卡片翻面看解析（顺序 / 随机 / 专项 / 错题本 / 收藏夹；模拟考试与答题回顾不启用） */
+.qflip-stage{margin-top:12px;perspective:1400px;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.qflip{display:grid;position:relative;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transition:transform .45s cubic-bezier(.25,.7,.25,1)}
+.qflip.flip{transform:rotateY(180deg)}
+.qflip-face{grid-area:1/1;margin-top:0;display:flex;flex-direction:column;min-height:340px;backface-visibility:hidden;-webkit-backface-visibility:hidden;transform:rotateY(0deg)}
+.qflip-back{transform:rotateY(180deg)}
+.qflip-stage .opt[disabled]{pointer-events:none}
+
 .res-pill{margin-left:auto;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px}
 .res-pill.ok{background:var(--ok-bg);color:#166534}
 .res-pill.bad{background:var(--bad-bg);color:#991b1b}
@@ -505,6 +513,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
   var modalRoot = document.getElementById('modal-root');
   var route = { name: 'home' };
   var session = null;
+  var pflip = false;
   var multiSel = new Set();
   var lastExam = null;
   var lastSummary = null;
@@ -636,7 +645,20 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
       ans: {}, right: 0, wrong: 0
     };
     multiSel = new Set();
+    pflip = false;
     go({ name: 'practice' });
+  }
+
+  /* 练习模式卡片背面：知识点解析（考点 + 解析 + 排错，无高亮；模拟考试不使用） */
+  function practiceBackHTML(q) {
+    var fav = isFav(q.id);
+    var e = q.e || {};
+    var x = e.x ? '<div class="re-row re-x"><span class="re-lab">排错</span><div class="re-txt">' + esc(e.x) + '</div></div>' : '';
+    return '<div class="qmeta"><span class="tag ' + TYPECLS[q.type] + '">' + TYPES[q.type] + '</span><span class="qno">原题号 ' + q.id + '</span>' +
+      '<span class="re-title">知识点解析</span>' +
+      '<button class="star' + (fav ? ' on' : '') + '" data-act="fav" data-id="' + q.id + '" aria-label="收藏">' + (fav ? '★' : '☆') + '</button></div>' +
+      '<div class="re-row re-k"><span class="re-lab">考点</span><div class="re-txt re-kv">' + esc(e.k || '') + '</div></div>' +
+      '<div class="re-row"><span class="re-lab">解析</span><div class="re-txt">' + esc(e.t || '') + '</div></div>' + x;
   }
 
   function practiceHTML() {
@@ -693,16 +715,24 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
           '<span>对 <b class="c-ok">' + s.right + '</b> · 错 <b class="c-bad">' + s.wrong + '</b></span></div>' +
         '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
       '</div>' +
-      '<section class="qcard">' +
-        '<div class="qmeta"><span class="tag ' + TYPECLS[q.type] + '">' + TYPES[q.type] + '</span><span class="qno">原题号 ' + q.id + '</span>' +
-          '<button class="star' + (fav ? ' on' : '') + '" data-act="fav" data-id="' + q.id + '" aria-label="收藏">' + (fav ? '★' : '☆') + '</button></div>' +
-        '<div class="stem">' + esc(q.q) + '</div>' +
-        '<div class="opts">' + opts + '</div>' +
-        fb +
-      '</section>' +
+      '<div class="qflip-stage" id="qflipStage">' +
+        '<div class="qflip' + (pflip ? ' flip' : '') + '" id="qflip">' +
+          '<section class="qflip-face qcard qflip-front" aria-label="题目">' +
+            '<div class="qmeta"><span class="tag ' + TYPECLS[q.type] + '">' + TYPES[q.type] + '</span><span class="qno">原题号 ' + q.id + '</span>' +
+              '<button class="star' + (fav ? ' on' : '') + '" data-act="fav" data-id="' + q.id + '" aria-label="收藏">' + (fav ? '★' : '☆') + '</button></div>' +
+            '<div class="stem">' + esc(q.q) + '</div>' +
+            '<div class="opts">' + opts + '</div>' +
+            fb +
+            '<div class="rc-hint">← 左右滑动看解析 →</div>' +
+          '</section>' +
+          '<section class="qflip-face qcard qflip-back" aria-label="知识点解析">' + practiceBackHTML(q) +
+            '<div class="rc-hint">← 左右滑动翻回题面 →</div>' +
+          '</section>' +
+        '</div>' +
+      '</div>' +
       '<div class="qnav">' + nav + '</div>' +
       (q.type === 3 && !ans ? '<p class="hint">多选题：选出所有正确选项后点「提交答案」</p>' : '') +
-      '<p class="kbd-tip">电脑键盘：A–D 或 1–4 选择 · Enter 下一题 · ← → 翻题</p>';
+      '<p class="kbd-tip">电脑键盘：A–D 或 1–4 选择 · Enter 下一题 · ← → 翻题 · 鼠标左右拖动卡片看解析</p>';
   }
 
   function onOption(letter) {
@@ -750,6 +780,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
     if (np < 0 || np >= session.ids.length) return;
     session.pos = np;
     multiSel = new Set();
+    pflip = false;
     render(false);
   }
 
@@ -760,10 +791,12 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
     if (!s.ans[q.id]) return;
     if (s.pos === s.ids.length - 1) {
       lastSummary = { title: s.title, mode: s.mode, type: s.type, total: s.ids.length, right: s.right, wrong: s.wrong };
+      pflip = false;
       go({ name: 'summary' });
     } else {
       s.pos++;
       multiSel = new Set();
+      pflip = false;
       render(false);
     }
   }
@@ -1146,6 +1179,14 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
     if (c) c.classList.toggle('flip', recite.flip);
   }
 
+  /* 练习模式（除模拟考试外）卡片翻面：滑动看知识点解析 */
+  function togglePracticeFlip() {
+    if (route.name !== 'practice' || !session) return;
+    pflip = !pflip;
+    var c = document.getElementById('qflip');
+    if (c) c.classList.toggle('flip', pflip);
+  }
+
   function moveRecite(d) {
     if (route.name !== 'recite' || recite.view !== 'card') return;
     var arr = reciteFiltered();
@@ -1203,6 +1244,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
       if (i < 0 || i >= session.ids.length) return;
       session.pos = i;
       multiSel = new Set();
+      pflip = false;
       closeModal();
       render(false);
     } else if (route.name === 'exam' && state.exam) {
@@ -1257,6 +1299,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
 
   function go(r) {
     route = r;
+    if (r.name !== 'practice') pflip = false;
     closeModal();
     render(false);
   }
@@ -1328,30 +1371,57 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
     }
   });
 
-  /* 卡片左右滑动（触摸 / 鼠标拖拽）= 翻面看解析；避开屏幕左右边缘，防浏览器返回手势 */
-  var rcSwipe = null;
+  /* 卡片左右滑动（触摸 / 鼠标拖拽）= 翻面看解析；避开屏幕左右边缘，防浏览器返回手势。
+     背题模式卡片 + 练习模式卡片（顺序 / 随机 / 专项 / 错题本 / 收藏夹）支持；模拟考试与答题回顾不绑定。 */
+  function swipeKindOf(target) {
+    if (!target || !target.closest) return '';
+    if (route.name === 'recite' && recite.view === 'card') {
+      if (!target.closest('.rcard-stage')) return '';
+      if (target.closest('button, a, input, textarea')) return '';
+      return 'recite';
+    }
+    if (route.name === 'practice' && session) {
+      if (!target.closest('.qflip-stage')) return '';
+      if (target.closest('a, input, textarea')) return '';
+      // 练习页的选项本身也是按钮：允许从选项上起手滑动，若判定为滑动则吞掉随之而来的 click；星标等其它按钮不参与
+      if (target.closest('button') && !target.closest('.opt')) return '';
+      return 'practice';
+    }
+    return '';
+  }
+  var swipe = null;
+  var suppressClickUntil = 0;
   view.addEventListener('pointerdown', function (e) {
-    if (route.name !== 'recite' || recite.view !== 'card') return;
+    var kind = swipeKindOf(e.target);
+    if (!kind) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    var t = e.target;
-    if (!t || !t.closest) return;
-    if (t.closest('button, a, input, textarea')) return;
-    if (!t.closest('.rcard-stage')) return;
     var W = window.innerWidth || document.documentElement.clientWidth;
     if (e.clientX < 28 || e.clientX > W - 28) return;
-    rcSwipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, kind: kind };
+    var t = e.target;
     if (t.setPointerCapture) { try { t.setPointerCapture(e.pointerId); } catch (err) {} }
   });
-  function rcSwipeEnd(e, cancelled) {
-    if (!rcSwipe || e.pointerId !== rcSwipe.id) return;
-    var s = rcSwipe;
-    rcSwipe = null;
+  function swipeEnd(e, cancelled) {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    var s = swipe;
+    swipe = null;
     if (cancelled) return;
     var dx = e.clientX - s.x, dy = e.clientY - s.y;
-    if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.2) toggleReciteFlip();
+    if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (s.kind === 'recite') toggleReciteFlip();
+      else { suppressClickUntil = Date.now() + 450; togglePracticeFlip(); }
+    }
   }
-  view.addEventListener('pointerup', function (e) { rcSwipeEnd(e, false); });
-  view.addEventListener('pointercancel', function (e) { rcSwipeEnd(e, true); });
+  view.addEventListener('pointerup', function (e) { swipeEnd(e, false); });
+  view.addEventListener('pointercancel', function (e) { swipeEnd(e, true); });
+  // 滑动翻面后，同一手势在选项等按钮上产生的 click 不应触发作答
+  view.addEventListener('click', function (e) {
+    if (suppressClickUntil && Date.now() < suppressClickUntil) {
+      suppressClickUntil = 0;
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
 
   document.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
