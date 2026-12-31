@@ -248,6 +248,10 @@ body.modal-open{overflow:hidden}
 .dlg-text b{color:var(--bad)}
 .dlg-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .dlg-btns .btn{min-height:46px;font-size:15.5px}
+.jump-dialog .dlg-text{margin-bottom:12px;text-align:center}
+.jump-input{display:block;width:100%;height:54px;margin:0 auto 6px;border-radius:14px;border:1.5px solid var(--primary-line);background:var(--primary-soft);text-align:center;font:inherit;font-size:24px;font-weight:800;color:var(--text);outline:none}
+.jump-input:focus{border-color:var(--primary);background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.jump-err{min-height:20px;margin-bottom:6px;text-align:center;font-size:13px;font-weight:600;color:var(--bad)}
 
 /* ---------- 模拟考试说明 / 成绩 ---------- */
 .intro-card{padding:26px 20px 22px;text-align:center;margin-top:8px}
@@ -344,7 +348,9 @@ body.modal-open{overflow:hidden}
 .rc-hint{margin-top:auto;padding-top:14px;text-align:center;font-size:12.5px;font-weight:600;color:#94a3b8;letter-spacing:.2px}
 .rc-nav{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin-top:14px}
 .rc-nav .btn{width:auto;min-width:126px;min-height:48px;padding:0 20px;font-size:15.5px}
-.rc-pos{text-align:center;font-size:13.5px;font-weight:700;color:#475569;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rc-pos{justify-self:center;display:inline-flex;align-items:center;justify-content:center;min-width:78px;height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--primary-line);background:var(--primary-soft);text-align:center;font-size:13.5px;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rc-pos::after{content:"▾";font-size:10px;margin-left:4px;opacity:.75}
+.rc-pos:active{transform:scale(.97)}
 
 /* 练习模式：卡片翻面看解析（顺序 / 随机 / 专项 / 错题本 / 收藏夹；模拟考试与答题回顾不启用） */
 .qflip-stage{position:relative;margin-top:12px;perspective:1400px;touch-action:pan-y;-webkit-user-select:none;user-select:none;transition:height .45s cubic-bezier(.25,.7,.25,1)}
@@ -366,7 +372,9 @@ body.modal-open{overflow:hidden}
   border:1px solid var(--line);background:rgba(255,255,255,.78);font-size:13px;font-weight:700;color:#475569
 }
 .imm-exit:active{transform:scale(.97)}
-.imm-pos{font-size:13.5px;font-weight:700;color:#64748b;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+.imm-pos{display:inline-flex;align-items:center;height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:rgba(255,255,255,.78);font-size:13.5px;font-weight:800;color:#475569;font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap}
+.imm-pos::after{content:"▾";font-size:10px;margin-left:4px;opacity:.65}
+.imm-pos:active{transform:scale(.97)}
 .imm-body{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;padding:10px 0}
 .imm-body #reciteList{width:100%}
 .imm-wrap .rcard-stage{margin-top:0}
@@ -448,7 +456,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
   var STORE_KEY = 'chaoxing308_quiz_v1';
 
   function freshState() {
-    return { v: 1, rec: {}, wrong: [], orderPos: 0, exam: null };
+    return { v: 1, rec: {}, wrong: [], orderPos: 0, exam: null, recite: null, lastRoute: 'home' };
   }
   function loadState() {
     try {
@@ -461,7 +469,9 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
             rec: (o.rec && typeof o.rec === 'object') ? o.rec : {},
             wrong: Array.isArray(o.wrong) ? o.wrong.filter(function (x) { return typeof x === 'number' && QMAP[x]; }) : [],
             orderPos: (typeof o.orderPos === 'number' && o.orderPos >= 0) ? Math.min(o.orderPos, TOTAL) : 0,
-            exam: (o.exam && Array.isArray(o.exam.ids) && o.exam.ids.length) ? o.exam : null
+            exam: (o.exam && Array.isArray(o.exam.ids) && o.exam.ids.length) ? o.exam : null,
+            recite: (o.recite && typeof o.recite === 'object') ? o.recite : null,
+            lastRoute: o.lastRoute === 'recite' ? 'recite' : 'home'
           };
         }
       }
@@ -545,6 +555,23 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
   var lastExam = null;
   var lastSummary = null;
   var recite = { kw: '', f: 'all', view: 'card', pos: 0, flip: false, imm: false };
+
+  /* 背题进度：筛选、视图、题号、正反面都写入本地存储，退出 / 关闭页面后回来接着看 */
+  function savedRecite() {
+    var d = { kw: '', f: 'all', view: 'card', pos: 0, flip: false, imm: false };
+    var s = state.recite;
+    if (!s || typeof s !== 'object') return d;
+    if (typeof s.kw === 'string') d.kw = s.kw.slice(0, 80);
+    if (['all', '1', '2', '3', 'wrong', 'fav'].indexOf(s.f) !== -1) d.f = s.f;
+    if (s.view === 'list') d.view = 'list';
+    if (typeof s.pos === 'number' && s.pos >= 0 && isFinite(s.pos)) d.pos = Math.floor(s.pos);
+    if (s.view !== 'list' && s.flip) d.flip = true;
+    return d;
+  }
+  function saveRecite() {
+    state.recite = { kw: recite.kw, f: recite.f, view: recite.view, pos: recite.pos, flip: !!recite.flip };
+    save();
+  }
   var reviewFilter = 'wrong';
   var toastTimer = null;
 
@@ -1070,7 +1097,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
       '<div class="imm-wrap">' +
         '<div class="imm-top">' +
           '<button class="imm-exit" data-act="recite-imm-exit" aria-label="退出沉浸背题">✕ 退出</button>' +
-          '<span class="imm-pos" id="immPos"></span>' +
+          '<button class="imm-pos" id="immPos" data-act="recite-jump" aria-label="跳转到题号"></button>' +
         '</div>' +
         '<div class="imm-body"><div id="reciteList"></div></div>' +
         '<div class="imm-foot" id="immFoot"></div>' +
@@ -1231,7 +1258,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
     list.innerHTML = stage +
       '<div class="rc-nav">' +
         '<button class="btn" data-act="recite-prev"' + (recite.pos === 0 ? ' disabled' : '') + '>‹ 上一题</button>' +
-        '<span class="rc-pos">' + (recite.pos + 1) + ' / ' + arr.length + '</span>' +
+        '<button class="rc-pos" data-act="recite-jump" aria-label="跳转到题号">' + (recite.pos + 1) + ' / ' + arr.length + '</button>' +
         '<button class="btn primary" data-act="recite-next"' + (recite.pos === last ? ' disabled' : '') + '>下一题 ›</button>' +
       '</div>';
     fitFlipStage('rcardStage');
@@ -1254,6 +1281,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
     var c = document.getElementById('rcard');
     if (c) c.classList.toggle('flip', recite.flip);
     fitFlipStage('rcardStage');
+    saveRecite();
   }
 
   /* 练习模式（除模拟考试外）卡片翻面：滑动看知识点解析 */
@@ -1272,12 +1300,56 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
     if (np < 0 || np > arr.length - 1) return;
     recite.pos = np;
     recite.flip = false;
+    saveRecite();
     renderRecite();
     var st = document.getElementById('reciteList');
     if (st) {
       var top = st.getBoundingClientRect().top;
       if (top < 0) window.scrollBy({ top: top - 8, behavior: 'smooth' });
     }
+  }
+
+  /* 点击“1 / 308”弹出题号输入框，直接跳到指定题 */
+  function openReciteJump() {
+    if (route.name !== 'recite' || recite.view !== 'card') return;
+    var arr = reciteFiltered();
+    if (!arr.length) return;
+    openModal('<div class="dialog jump-dialog">' +
+      '<h3>跳转到第几题</h3>' +
+      '<p class="dlg-text">' + esc(recitePoolLabel()) + '共 ' + arr.length + ' 题，当前第 ' + (recite.pos + 1) + ' 题</p>' +
+      '<input id="reciteJumpInput" class="jump-input" type="text" inputmode="numeric" autocomplete="off" maxlength="3" value="' + (recite.pos + 1) + '" aria-label="输入题号">' +
+      '<div class="jump-err" id="reciteJumpErr"></div>' +
+      '<div class="dlg-btns"><button class="btn" data-act="close-modal">取消</button><button class="btn primary" data-act="recite-jump-go">跳转</button></div>' +
+    '</div>');
+    setTimeout(function () {
+      var inp = document.getElementById('reciteJumpInput');
+      if (!inp) return;
+      inp.focus();
+      try { inp.select(); } catch (e) {}
+      inp.addEventListener('input', function () {
+        var er = document.getElementById('reciteJumpErr');
+        if (er) er.textContent = '';
+      });
+    }, 50);
+  }
+
+  function doReciteJump() {
+    var arr = reciteFiltered();
+    var inp = document.getElementById('reciteJumpInput');
+    var err = document.getElementById('reciteJumpErr');
+    if (!inp) return;
+    var raw = String(inp.value || '').trim();
+    var n = Number(raw);
+    if (!/^\d+$/.test(raw) || !isFinite(n) || n < 1 || n > arr.length) {
+      if (err) err.textContent = '请输入 1–' + arr.length + ' 之间的题号';
+      return;
+    }
+    recite.pos = n - 1;
+    recite.flip = false;
+    saveRecite();
+    closeModal();
+    render(false);
+    toast('已跳到第 ' + n + ' 题');
   }
 
   /* ================= 答题卡 / 弹窗 ================= */
@@ -1380,6 +1452,8 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
   function go(r) {
     route = r;
     if (r.name !== 'practice') pflip = false;
+    state.lastRoute = r.name === 'recite' ? 'recite' : 'home';
+    save();
     closeModal();
     render(false);
   }
@@ -1409,13 +1483,15 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
       case 'continue': startSession('order'); break;
       case 'start': startSession(el.dataset.mode, el.dataset.type); break;
       case 'again': startSession(el.dataset.mode, el.dataset.type || ''); break;
-      case 'recite': recite = { kw: '', f: 'all', view: 'card', pos: 0, flip: false, imm: false }; go({ name: 'recite' }); break;
-      case 'recite-filter': recite.f = el.dataset.f; recite.pos = 0; recite.flip = false; render(); break;
-      case 'recite-view': recite.view = el.dataset.v; recite.flip = false; render(); break;
-      case 'recite-imm': recite.imm = true; recite.view = 'card'; recite.flip = false; render(); break;
-      case 'recite-imm-exit': recite.imm = false; recite.flip = false; render(); break;
+      case 'recite': recite = savedRecite(); go({ name: 'recite' }); saveRecite(); break;
+      case 'recite-filter': recite.f = el.dataset.f; recite.pos = 0; recite.flip = false; saveRecite(); render(); break;
+      case 'recite-view': recite.view = el.dataset.v; recite.flip = false; saveRecite(); render(); break;
+      case 'recite-imm': recite.imm = true; recite.view = 'card'; recite.flip = false; saveRecite(); render(); break;
+      case 'recite-imm-exit': recite.imm = false; recite.flip = false; saveRecite(); render(); break;
       case 'recite-prev': moveRecite(-1); break;
       case 'recite-next': moveRecite(1); break;
+      case 'recite-jump': openReciteJump(); break;
+      case 'recite-jump-go': doReciteJump(); break;
       case 'fav': toggleFav(Number(el.dataset.id)); render(true); break;
       case 'opt': onOption(el.dataset.letter); break;
       case 'submit': submitMulti(); break;
@@ -1449,6 +1525,7 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
       recite.kw = e.target.value;
       recite.pos = 0;
       recite.flip = false;
+      saveRecite();
       renderRecite();
     }
   });
@@ -1508,9 +1585,11 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
   document.addEventListener('keydown', function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target || {};
+    if (t.id === 'reciteJumpInput' && e.key === 'Enter') { e.preventDefault(); doReciteJump(); return; }
+    if (modalRoot.innerHTML && e.key === 'Escape') { closeModal(); return; }
     var tag = (t.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-    if (modalRoot.innerHTML) { if (e.key === 'Escape') closeModal(); return; }
+    if (modalRoot.innerHTML) return;
 
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     var idx = -1;
@@ -1567,6 +1646,10 @@ const BANK = [{"id":1,"type":1,"q":"广大农民在致富奔小康的过程中�
   function init() {
     if (state.exam && Date.now() >= state.exam.deadline) {
       submitExam(true);
+    } else if (state.lastRoute === 'recite' && state.recite) {
+      recite = savedRecite();
+      route = { name: 'recite' };
+      render(false);
     } else {
       route = { name: 'home' };
       render(false);
